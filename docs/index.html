@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #12161b; --panel2: #171c22; --line: #232a32;
+    --text: #e7ecf1; --dim: #8a96a3; --faint: #56616d;
+    --up: #3ddc97; --down: #ff5c7a; --accent: #c9f24b; --us: #7aa7ff; --ca: #ff8a5c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Space Grotesk", system-ui, sans-serif; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--dim); margin-top: 4px; }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--dim); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .pill.warn { border-color: #6b5a1d; color: #e8c35a; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--dim); margin: 38px 0 14px; font-weight: 500; }
+  h2 small { text-transform: none; letter-spacing: 0; color: var(--faint); margin-left: 8px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; position: relative; }
+  .card .rank { position: absolute; top: 14px; right: 16px; color: var(--faint); font-size: 13px; }
+  .tick { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .name { color: var(--dim); font-size: 13px; margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 85%; }
+  .mk { font-size: 11px; padding: 2px 7px; border-radius: 5px; margin-left: 8px; vertical-align: 4px; font-weight: 500; }
+  .mk.US { background: #1b2740; color: var(--us); } .mk.CA { background: #3a2217; color: var(--ca); }
+  .row { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 8px; }
+  .px { font-size: 18px; } .chg { font-size: 14px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); }
+  ul.why { margin: 8px 0 10px; padding-left: 18px; color: var(--dim); font-size: 13.5px; }
+  .score { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .score i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--up)); }
+  .links { display: flex; gap: 14px; font-size: 13px; margin-top: 10px; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; background: var(--panel2); }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; }
+  .bar { display: inline-block; width: 90px; height: 6px; background: var(--line); border-radius: 4px; vertical-align: middle; margin-right: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .twocol { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  @media (max-width: 860px) { .twocol { grid-template-columns: 1fr; } }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat .k { color: var(--dim); font-size: 12px; } .stat .v { font-size: 22px; margin-top: 2px; }
+  .tabs { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; margin-bottom: 10px; }
+  .tabs button { background: none; border: 0; color: var(--dim); padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px; }
+  .tabs button.on { background: var(--panel2); color: var(--text); }
+  .note { color: var(--faint); font-size: 13px; margin-top: 8px; }
+  .empty { color: var(--dim); background: var(--panel); border: 1px dashed var(--line); border-radius: 14px; padding: 24px; }
+  footer { margin-top: 48px; color: var(--faint); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 16px; }
+  .src { font-size: 11px; color: var(--faint); }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Signal<span>Lab</span></h1>
+      <div class="sub" id="sub">Loading…</div>
+    </div>
+    <div class="pills" id="pills"></div>
+  </header>
+
+  <h2>Today's watchlist <small>flagged for you to research, not trade instructions</small></h2>
+  <div class="grid" id="picks"></div>
+
+  <h2>Signal scoreboard <small>how each signal's past flags did vs the market, 5 trading days later</small></h2>
+  <div class="scroll"><table id="sigtable"></table></div>
+  <div class="note" id="signote"></div>
+
+  <h2>Paper portfolio <small>fake money: buys the top <span id="pp"></span> picks each day, sells after <span id="hd"></span> trading days</small></h2>
+  <div class="tabs" id="ptabs"></div>
+  <div class="twocol">
+    <div class="card"><canvas id="chart" height="150"></canvas></div>
+    <div class="stats" id="pstats"></div>
+  </div>
+  <div class="note" id="pnote"></div>
+
+  <h2>Recent picks and how they did <small>beat-the-market return after 1, 5, 20 trading days</small></h2>
+  <div class="scroll"><table id="hist"></table></div>
+
+  <footer>
+    Personal research tool. Flags come from simple price, volume and Reddit rules. They are not predictions or financial advice, and past results
+    (especially the backtest) don't mean future results. Paper returns ignore taxes and FX conversion, and treat CAD and USD as equal.
+  </footer>
+</div>
+
+<script>
+const pct = (x, d = 1) => x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(d) + "%";
+const cls = x => x == null ? "" : x > 0 ? "up" : x < 0 ? "down" : "";
+const money = x => "$" + Math.round(x).toLocaleString();
+const LABELS = {};
+const yahoo = t => `https://finance.yahoo.com/quote/${encodeURIComponent(t)}`;
+const tv = (t, m) => m === "CA" ? `https://www.tradingview.com/symbols/TSX-${t.replace(".TO", "").replace("-", ".")}/` : `https://www.tradingview.com/symbols/${t.replace("-", ".")}/`;
+
+async function j(name) { const r = await fetch(`data/${name}?v=${Date.now()}`); return r.ok ? r.json() : null; }
+
+(async () => {
+  const [latest, stats, paper, hist] = await Promise.all(["latest.json", "stats.json", "paper.json", "history.json"].map(j));
+  if (!latest) { document.getElementById("sub").textContent = "No data yet. The first run hasn't happened."; return; }
+  for (const [k, v] of Object.entries(stats.signals)) LABELS[k] = v.label;
+  const S = stats.summary;
+  const d = new Date(latest.date + "T12:00:00");
+  document.getElementById("sub").textContent =
+    `Scan of ${latest.universe} US + Canadian stocks · market close ${d.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}`;
+  const pills = [
+    `<span class="pill">Graded flags <b>${S.graded.toLocaleString()}</b></span>`,
+    `<span class="pill">Top picks beat market <b>${S.top_hit5 == null ? "–" : (S.top_hit5 * 100).toFixed(0) + "%"}</b> of the time</span>`,
+  ];
+  if (latest.fake) pills.unshift(`<span class="pill warn">Demo data</span>`);
+  if (!latest.buzz_available) pills.push(`<span class="pill warn">Reddit feed unavailable today</span>`);
+  document.getElementById("pills").innerHTML = pills.join("");
+
+  // Watchlist
+  const maxScore = Math.max(1, ...latest.picks.map(p => p.score));
+  document.getElementById("picks").innerHTML = latest.picks.length ? latest.picks.map((p, i) => `
+    <div class="card">
+      <div class="rank mono">#${i + 1}</div>
+      <div class="tick">${p.ticker.replace(".TO", "")}<span class="mk ${p.market}">${p.market === "CA" ? "TSX" : "US"}</span></div>
+      <div class="name">${p.name}</div>
+      <div class="row"><span class="px mono">$${p.close.toFixed(2)}</span><span class="chg mono ${cls(p.chg1)}">${pct(p.chg1)}</span></div>
+      <div class="chips">${p.labels.map(l => `<span class="chip">${l}</span>`).join("")}</div>
+      <ul class="why">${p.reasons.map(r => `<li>${r}</li>`).join("")}</ul>
+      <div class="src">Score ${p.score.toFixed(2)} (sum of learned signal weights)</div>
+      <div class="score"><i style="width:${(p.score / maxScore * 100).toFixed(0)}%"></i></div>
+      <div class="links"><a href="${yahoo(p.ticker)}" target="_blank" rel="noopener">Yahoo Finance</a><a href="${tv(p.ticker, p.market)}" target="_blank" rel="noopener">TradingView chart</a></div>
+    </div>`).join("") : `<div class="empty">Nothing met the rules at the last close.</div>`;
+
+  // Scoreboard
+  const sig = Object.entries(stats.signals).sort((a, b) => b[1].weight - a[1].weight);
+  document.getElementById("sigtable").innerHTML = `
+    <tr><th>Signal</th><th class="num">Graded</th><th class="num">Live</th><th class="num">Beat market</th><th class="num">Avg vs market 1d</th><th class="num">5d</th><th class="num">20d</th><th>Learned weight</th></tr>` +
+    sig.map(([k, s]) => `<tr>
+      <td>${s.label}</td><td class="num mono">${s.n.toLocaleString()}</td><td class="num mono">${s.n_live}</td>
+      <td class="num mono">${s.hit5 == null ? "–" : (s.hit5 * 100).toFixed(0) + "%"}</td>
+      <td class="num mono ${cls(s.mean_ex1)}">${pct(s.mean_ex1, 2)}</td>
+      <td class="num mono ${cls(s.mean_ex5)}">${pct(s.mean_ex5, 2)}</td>
+      <td class="num mono ${cls(s.mean_ex20)}">${pct(s.mean_ex20, 2)}</td>
+      <td><span class="bar"><i style="width:${(s.weight / 3 * 100).toFixed(0)}%"></i></span><span class="mono">${s.weight.toFixed(2)}</span></td></tr>`).join("");
+  document.getElementById("signote").textContent =
+    `Weights start at 1.0 and move toward each signal's track record as flags get graded (halfway there at ${stats.config.shrink_n} graded flags). ` +
+    `The first year is a backfill of past data; "Live" counts flags made since the screener started running.`;
+
+  // Paper portfolio
+  document.getElementById("pp").textContent = stats.config.paper_picks;
+  document.getElementById("hd").textContent = stats.config.hold_days;
+  const modes = [["live", "Live (since start)"], ["backtest", "Backtest year"]].filter(([k]) => paper[k]);
+  let chart;
+  function show(mode) {
+    const P = paper[mode], s = P.summary;
+    document.getElementById("ptabs").innerHTML = modes.map(([k, l]) => `<button class="${k === mode ? "on" : ""}" data-k="${k}">${l}</button>`).join("");
+    document.querySelectorAll("#ptabs button").forEach(b => b.onclick = () => show(b.dataset.k));
+    const st = [
+      ["Paper value", money(s.equity), ""], ["Return", pct(s.ret), cls(s.ret)],
+      ["Market (SPY)", pct(s.bench_ret), cls(s.bench_ret)], ["Ahead of market", pct(s.bench_ret == null ? null : s.ret - s.bench_ret), cls(s.ret - s.bench_ret)],
+      ["Closed trades", s.trades, ""], ["Win rate", s.win_rate == null ? "–" : (s.win_rate * 100).toFixed(0) + "%", ""],
+    ];
+    document.getElementById("pstats").innerHTML = st.map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v mono ${c}">${v}</div></div>`).join("");
+    document.getElementById("pnote").innerHTML = mode === "backtest"
+      ? `Backtest uses equal signal weights over the backfill year. It's a sanity check, not proof: the rules were chosen knowing how markets tend to behave.`
+      : `${P.open.length} open position${P.open.length === 1 ? "" : "s"}: ` + (P.open.map(o => `<span class="mono">${o.ticker.replace(".TO", "")} <span class="${cls(o.now / o.entry_price - 1)}">${pct(o.now / o.entry_price - 1)}</span></span>`).join(" · ") || "none");
+    const ctx = document.getElementById("chart");
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, {
+      type: "line",
+      data: { labels: P.curve.map(c => c.d), datasets: [
+        { label: "Paper portfolio", data: P.curve.map(c => c.eq), borderColor: "#c9f24b", borderWidth: 2, pointRadius: 0, tension: 0.15 },
+        { label: "SPY", data: P.curve.map(c => c.bench), borderColor: "#56616d", borderWidth: 1.5, pointRadius: 0, borderDash: [4, 4], tension: 0.15 }] },
+      options: { responsive: true, interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: "#8a96a3", boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${money(c.parsed.y)}` } } },
+        scales: { x: { ticks: { color: "#56616d", maxTicksLimit: 6 }, grid: { color: "#1a2027" } },
+                  y: { ticks: { color: "#56616d", callback: v => money(v) }, grid: { color: "#1a2027" } } } }
+    });
+  }
+  if (modes.length) show(paper.live && paper.live.summary.days >= 5 ? "live" : modes[modes.length - 1][0]);
+
+  // History
+  document.getElementById("hist").innerHTML = `<tr><th>Date</th><th>Stock</th><th>Signals</th><th class="num">Price</th><th class="num">1d</th><th class="num">5d</th><th class="num">20d</th></tr>` +
+    hist.slice(0, 60).map(h => `<tr><td class="mono">${h.date}${h.source === "backfill" ? ' <span class="src">backfill</span>' : ""}</td>
+      <td><b>${h.ticker.replace(".TO", "")}</b><span class="mk ${h.market}">${h.market === "CA" ? "TSX" : "US"}</span></td>
+      <td style="color:var(--dim);font-size:13px">${h.signals.map(s => LABELS[s] || s).join(", ")}</td>
+      <td class="num mono">$${h.entry.toFixed(2)}</td>
+      ${[1, 5, 20].map(n => `<td class="num mono ${cls(h["ex_" + n])}">${h["ex_" + n] == null ? '<span class="src">pending</span>' : pct(h["ex_" + n])}</td>`).join("")}</tr>`).join("");
+})();
+</script>
+</body>
+</html>
