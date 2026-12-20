@@ -51,3 +51,19 @@ def reddit_buzz(pages=4):
     except Exception as e:
         print(f"buzz unavailable: {e}")
         return out or None
+
+
+def analyst_info(tickers):
+    """Analyst consensus + basics from Yahoo for a short list of tickers. Missing fields are fine."""
+    import yfinance as yf
+    out = {}
+    for t in tickers:
+        try:
+            i = yf.Ticker(t).info or {}
+            out[t] = {k: i.get(k) for k in ("targetMeanPrice", "targetLowPrice", "targetHighPrice",
+                                             "numberOfAnalystOpinions", "recommendationKey", "sector",
+                                             "industry", "trailingPE", "forwardPE", "dividendYield", "marketCap")}
+            time.sleep(0.3)
+        except Exception as e:
+            print(f"info {t}: {e}")
+    return out

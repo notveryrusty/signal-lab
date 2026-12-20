@@ -96,3 +96,19 @@ def reasons(sigs, t, d, M, buzz_hits):
             x = buzz_hits.get(t, {})
             out.append(f"Reddit mentions {x.get('mentions', 0)} vs {x.get('prev', 0)} the day before")
     return out
+
+
+def longterm(P):
+    """Long-term candidates: steady uptrend, strong 12-month momentum, calmer than average, near highs."""
+    c, v = P["close"], P["volume"]
+    r1 = c / c.shift(1) - 1
+    sma200 = c.rolling(200).mean()
+    liquid = (c >= C.MIN_PRICE) & ((c * v).rolling(20, min_periods=15).mean() >= C.MIN_DOLLAR_VOLUME)
+    mom = c.shift(21) / c.shift(252) - 1                    # 12-month return, skipping the last month
+    vol = r1.rolling(252, min_periods=200).std() * (252 ** 0.5)
+    dd = c / c.rolling(252, min_periods=200).max() - 1
+    ok = (c > sma200) & (sma200 > sma200.shift(20)) & (dd >= -0.15) & liquid
+    mrank = mom.rank(axis=1, pct=True)
+    vrank = vol.rank(axis=1, pct=True)
+    score = (0.6 * mrank + 0.4 * (1 - vrank)).where(ok & (mrank >= 0.6))
+    return score, {"mom12": mom, "vol": vol, "dd": dd, "above200": c / sma200 - 1, "close": c}

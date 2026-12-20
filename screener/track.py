@@ -11,6 +11,8 @@ def grade(flags, closes):
     for h in C.HORIZONS:
         flags[f"ret_{h}"] = np.nan
         flags[f"ex_{h}"] = np.nan
+    flags["peak_ret"] = np.nan
+    flags["peak_day"] = np.nan
     for market, c in closes.items():
         bench = C.BENCH[market]
         mask = flags["market"] == market
@@ -22,7 +24,66 @@ def grade(flags, closes):
             ex = fwd.sub(fwd[bench], axis=0)
             flags.loc[mask, f"ret_{h}"] = fwd.stack().reindex(key).values
             flags.loc[mask, f"ex_{h}"] = ex.stack().reindex(key).values
+        # Best close within the next 20 trading days, and which day it came on (for timing estimates)
+        cube = np.stack([(c.shift(-h) / c - 1).values for h in range(1, 21)])
+        full = c.shift(-20).notna().values
+        filled = np.where(np.isnan(cube), -np.inf, cube)
+        peak = np.where(full, filled.max(axis=0), np.nan)
+        pday = np.where(full, filled.argmax(axis=0) + 1, np.nan)
+        flags.loc[mask, "peak_ret"] = pd.DataFrame(peak, c.index, c.columns).stack().reindex(key).values
+        flags.loc[mask, "peak_day"] = pd.DataFrame(pday, c.index, c.columns).stack().reindex(key).values
     return flags
+
+
+def timing(graded, sigs, stats, min_n=30):
+    """How past flags like this one played out: typical day of the best close, and outcomes."""
+    ev = graded.dropna(subset=["peak_day"])
+    same = ev[ev["signals"] == "|".join(sigs)]
+    basis = "past flags with the same signals"
+    if len(same) < min_n:
+        lead = max(sigs, key=lambda k: stats.get(k, {}).get("n", 0))
+        same = ev[ev["signals"].fillna("").str.split("|").apply(lambda s: lead in s)]
+        basis = f"past '{C.SIGNALS[lead]}' flags"
+    n = len(same)
+    if n < 10:
+        return None
+    return {
+        "n": n, "basis": basis,
+        "peak_day_median": int(same["peak_day"].median()),
+        "peak_day_q1": int(same["peak_day"].quantile(0.25)), "peak_day_q3": int(same["peak_day"].quantile(0.75)),
+        "peak_ret_median": float(same["peak_ret"].median()),
+        "hit5_in20": float((same["peak_ret"] >= 0.05).mean()),
+        "ret5_median": float(same["ret_5"].median()), "ret20_median": float(same["ret_20"].median()),
+        "down20": float((same["ret_20"] < 0).mean()),
+    }
+
+
+def grade_lt(lt, closes, horizons=(20, 60, 120)):
+    lt = lt.copy()
+    for h in horizons:
+        lt[f"ret_{h}"] = np.nan
+        lt[f"ex_{h}"] = np.nan
+    for market, c in closes.items():
+        bench = C.BENCH[market]
+        mask = lt["market"] == market
+        if not mask.any() or bench not in c.columns:
+            continue
+        key = pd.MultiIndex.from_arrays([pd.to_datetime(lt.loc[mask, "date"]), lt.loc[mask, "ticker"]])
+        for h in horizons:
+            fwd = c.shift(-h) / c - 1
+            lt.loc[mask, f"ret_{h}"] = fwd.stack().reindex(key).values
+            lt.loc[mask, f"ex_{h}"] = fwd.sub(fwd[bench], axis=0).stack().reindex(key).values
+    return lt
+
+
+def lt_summary(lt):
+    out = {}
+    for h in (20, 60, 120):
+        e = lt[f"ex_{h}"].dropna()
+        out[str(h)] = {"n": len(e), "hit": float((e > 0).mean()) if len(e) else None,
+                       "mean_ex": float(e.mean()) if len(e) else None,
+                       "median_ret": float(lt[f"ret_{h}"].dropna().median()) if len(e) else None}
+    return out
 
 
 def learn(flags):
@@ -114,3 +175,18 @@ def simulate(picks, closes, calendar):
             "avg_trade": float(np.mean(rets)) if rets else None,
         },
     }
+
+
+def baseline(closes, days=250):
+    """What any stock does on a random day, so flag results have something to be compared against."""
+    peaks, pdays, r20 = [], [], []
+    for market, c in closes.items():
+        c = c.drop(columns=[C.BENCH[market]], errors="ignore").iloc[-(days + 20):]
+        cube = np.stack([(c.shift(-h) / c - 1).values for h in range(1, 21)])[:, :-20]
+        ok = ~np.isnan(cube).any(axis=0)
+        peaks.append(cube.max(axis=0)[ok]); pdays.append(cube.argmax(axis=0)[ok] + 1); r20.append(cube[-1][ok])
+    peaks, pdays, r20 = map(np.concatenate, (peaks, pdays, r20))
+    if not len(peaks):
+        return None
+    return {"hit5_in20": float((peaks >= 0.05).mean()), "peak_day_median": int(np.median(pdays)),
+            "ret20_median": float(np.median(r20)), "down20": float((r20 < 0).mean())}

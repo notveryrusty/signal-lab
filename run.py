@@ -17,6 +17,8 @@ from screener.universe import load_universe
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "data")
 FLAGS_CSV = os.path.join(DATA, "flags.csv")
+LT_CSV = os.path.join(DATA, "longterm_flags.csv")
+LT_TOP = 10
 
 
 def fake_inputs(seed=7):
@@ -75,6 +77,10 @@ def main(fake=False):
     log = pd.read_csv(FLAGS_CSV) if os.path.exists(FLAGS_CSV) else pd.DataFrame(columns=cols)
     log = log[cols]
 
+    lt_cols = ["date", "ticker", "market", "source", "score", "entry"]
+    lt_log = pd.read_csv(LT_CSV)[lt_cols] if os.path.exists(LT_CSV) else pd.DataFrame(columns=lt_cols)
+    lt_new = []
+
     # Weights learned from everything graded so far
     weights = {k: 1.0 for k in C.SIGNALS}
     if len(log):
@@ -102,6 +108,24 @@ def main(fake=False):
                 ft["market"], ft["source"] = market, src
                 new_rows.append(ft)
         live_ctx[market] = (latest, M, hits)
+
+        # Long-term candidates: backfill weekly, then every run
+        lt_log = lt_log[~((lt_log["market"] == market) & (lt_log["date"] == latest_s))]
+        LS, LX = signals.longterm({k: v.drop(columns=[bench], errors="ignore") for k, v in mp.items()})
+        lt_had = (lt_log["market"] == market).any()
+        lt_last = pd.Timestamp(lt_log.loc[lt_log["market"] == market, "date"].max()) if lt_had else None
+        for i, d in enumerate(window):
+            if lt_last is not None and d <= lt_last:
+                continue
+            is_live = d == latest
+            if not is_live and not lt_had and (len(window) - 1 - i) % 5:
+                continue
+            row = LS.loc[d].dropna().sort_values(ascending=False).head(LT_TOP)
+            for t, sc in row.items():
+                lt_new.append({"date": d.strftime("%Y-%m-%d"), "ticker": t, "market": market,
+                               "source": "live" if is_live else ("catchup" if lt_had else "backfill"),
+                               "score": round(float(sc), 4), "entry": float(LX["close"].at[d, t])})
+        live_ctx[market] = (latest, M, hits, LX)
         print(f"{market}: latest {latest_s}, {len(todo)} day(s) scanned")
 
     if new_rows:
@@ -122,17 +146,50 @@ def main(fake=False):
     live = live.sort_values(["score", "vol_ratio"], ascending=False).head(C.TOP_N)
     picks = []
     for _, r in live.iterrows():
-        d, M, hits = live_ctx[r["market"]]
+        d, M, hits, _ = live_ctx[r["market"]]
         sigs = r["signals"].split("|")
         picks.append({
             "ticker": r["ticker"], "name": uni.get(r["ticker"], {}).get("name", ""), "market": r["market"],
             "close": round(float(r["entry"]), 2), "chg1": round(float(M["ret1"].at[d, r["ticker"]]), 4),
             "score": float(r["score"]), "signals": sigs, "labels": [C.SIGNALS[s] for s in sigs],
             "reasons": signals.reasons(sigs, r["ticker"], d, M, hits),
+            "timing": track.timing(graded, sigs, stats),
         })
+    # Long-term candidates
+    if lt_new:
+        lt_log = pd.concat([lt_log, pd.DataFrame(lt_new)[lt_cols]], ignore_index=True)
+    lt_log = lt_log.sort_values(["date", "score"], ascending=[True, False]).reset_index(drop=True)
+    lt_log.to_csv(LT_CSV, index=False)
+    lt_graded = track.grade_lt(lt_log, closes)
+    lt_today = lt_graded[lt_graded.apply(lambda r: r["date"] == live_ctx[r["market"]][0].strftime("%Y-%m-%d"), axis=1)]
+    lt_today = lt_today.sort_values("score", ascending=False).head(LT_TOP)
+    info = {}
+    if not fake:
+        from screener.data import analyst_info
+        info = analyst_info(list(lt_today["ticker"]) + [p["ticker"] for p in picks])
+    for p in picks:
+        p["info"] = info.get(p["ticker"], {})
+    lt_picks = []
+    for _, r in lt_today.iterrows():
+        d, _, _, LX = live_ctx[r["market"]]
+        t = r["ticker"]
+        g = lambda k: float(LX[k].at[d, t])
+        px, vol = g("close"), g("vol")
+        lt_picks.append({
+            "ticker": t, "name": uni.get(t, {}).get("name", ""), "market": r["market"], "close": round(px, 2),
+            "score": float(r["score"]), "mom12": round(g("mom12"), 4), "vol": round(vol, 4),
+            "dd": round(g("dd"), 4), "above200": round(g("above200"), 4),
+            "range_low": round(px * float(np.exp(-vol)), 2), "range_high": round(px * float(np.exp(vol)), 2),
+            "info": info.get(t, {}),
+        })
+    lt_hist = lt_graded[lt_graded["source"] != "live"].copy()
+    lt_hist = lt_hist[lt_hist["date"].isin(sorted(lt_hist["date"].unique())[-60::5])]
+    longterm = {"picks": lt_picks, "track": track.lt_summary(lt_graded),
+                "track_note_start": lt_graded["date"].min() if len(lt_graded) else None}
+
     latest_date = max(v[0] for v in live_ctx.values()).strftime("%Y-%m-%d")
     latest = {"date": latest_date, "generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-              "picks": picks, "universe": len(uni), "buzz_available": buzz is not None, "fake": fake}
+              "picks": picks, "baseline": track.baseline(closes), "universe": len(uni), "buzz_available": buzz is not None, "fake": fake}
 
     # Paper portfolios: live (since you started) and backtest (the backfill year, equal weights)
     def top_per_day(df):
@@ -165,6 +222,7 @@ def main(fake=False):
         "hold_days": C.HOLD_DAYS, "paper_picks": C.PAPER_PICKS, "start_cash": C.START_CASH, "shrink_n": C.SHRINK_N}})
     dump("paper.json", paper)
     dump("history.json", history)
+    dump("longterm.json", longterm)
     print(f"done: {len(picks)} picks, {summary['graded']} graded flags")
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")

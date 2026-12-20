@@ -64,6 +64,24 @@
   footer { margin-top: 48px; color: var(--faint); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 16px; }
   .src { font-size: 11px; color: var(--faint); }
   .scroll { overflow-x: auto; }
+  .timing { margin-top: 12px; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+  .timing .tl { color: var(--dim); font-size: 12px; margin-bottom: 6px; }
+  .timing .ln { margin: 3px 0; } .timing .ln span { color: var(--dim); }
+  .days { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin: 8px 0 4px; }
+  .days .iqr { position: absolute; top: 0; bottom: 0; background: #3b4a1f; border-radius: 5px; }
+  .days .med { position: absolute; top: -3px; width: 3px; height: 16px; background: var(--accent); border-radius: 2px; }
+  .dayaxis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); }
+  .analyst { font-size: 12.5px; color: var(--dim); margin-top: 8px; }
+  .nav { display: flex; gap: 18px; margin-top: 14px; font-size: 14px; }
+  .nav a { color: var(--dim); } .nav a:hover { color: var(--accent); }
+  .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; font-size: 13px; margin: 10px 0; }
+  .kv div span { color: var(--dim); display: block; font-size: 11.5px; }
+  .range { position: relative; height: 8px; background: linear-gradient(90deg, #4a1f29, #232a32 50%, #1f4a37); border-radius: 4px; margin: 18px 0 6px; }
+  .range .now, .range .tgt { position: absolute; top: -4px; width: 3px; height: 16px; border-radius: 2px; }
+  .range .now { background: var(--text); } .range .tgt { background: var(--us); }
+  .rangelbl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dim); }
+  .trackrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  @media (max-width: 700px) { .trackrow { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -75,15 +93,22 @@
     </div>
     <div class="pills" id="pills"></div>
   </header>
+  <div class="nav"><a href="#short">Short-term</a><a href="#long">Long-term</a><a href="#score">Scoreboard</a><a href="#paper">Paper portfolio</a><a href="#recent">Recent picks</a></div>
 
-  <h2>Today's watchlist <small>flagged for you to research, not trade instructions</small></h2>
+  <h2 id="short">Short-term watchlist <small>days to weeks · flagged for you to research, not trade instructions</small></h2>
   <div class="grid" id="picks"></div>
+  <div class="note" id="timenote"></div>
 
-  <h2>Signal scoreboard <small>how each signal's past flags did vs the market, 5 trading days later</small></h2>
+  <h2 id="long">Long-term candidates <small>months to a year · steady uptrends with strong 12-month momentum and calmer-than-average swings</small></h2>
+  <div class="trackrow" id="lttrack"></div>
+  <div class="grid" id="ltpicks"></div>
+  <div class="note">The 1-year range is what a normal year's up-and-down swing looks like for this stock, based on its own volatility (about 2 in 3 years land inside it). It's a sense of risk, not a price forecast. Analyst targets come from Yahoo Finance.</div>
+
+  <h2 id="score">Signal scoreboard <small>how each signal's past flags did vs the market, 5 trading days later</small></h2>
   <div class="scroll"><table id="sigtable"></table></div>
   <div class="note" id="signote"></div>
 
-  <h2>Paper portfolio <small>fake money: buys the top <span id="pp"></span> picks each day, sells after <span id="hd"></span> trading days</small></h2>
+  <h2 id="paper">Paper portfolio <small>fake money: buys the top <span id="pp"></span> picks each day, sells after <span id="hd"></span> trading days</small></h2>
   <div class="tabs" id="ptabs"></div>
   <div class="twocol">
     <div class="card"><canvas id="chart" height="150"></canvas></div>
@@ -91,7 +116,7 @@
   </div>
   <div class="note" id="pnote"></div>
 
-  <h2>Recent picks and how they did <small>beat-the-market return after 1, 5, 20 trading days</small></h2>
+  <h2 id="recent">Recent picks and how they did <small>beat-the-market return after 1, 5, 20 trading days</small></h2>
   <div class="scroll"><table id="hist"></table></div>
 
   <footer>
@@ -105,13 +130,33 @@ const pct = (x, d = 1) => x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toF
 const cls = x => x == null ? "" : x > 0 ? "up" : x < 0 ? "down" : "";
 const money = x => "$" + Math.round(x).toLocaleString();
 const LABELS = {};
+function addBiz(dateStr, n) { const d = new Date(dateStr + "T12:00:00"); while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) n--; } return d.toLocaleDateString("en-CA", { month: "short", day: "numeric" }); }
+function analystLine(i, px) {
+  if (!i || !i.targetMeanPrice) return "";
+  const up = i.targetMeanPrice / px - 1;
+  return `<div class="analyst">Analyst avg target <b class="mono">$${i.targetMeanPrice.toFixed(2)}</b> <span class="${cls(up)}">(${pct(up)})</span> from ${i.numberOfAnalystOpinions || "?"} analysts${i.recommendationKey ? " · " + i.recommendationKey.replace("_", " ") : ""}</div>`;
+}
 const yahoo = t => `https://finance.yahoo.com/quote/${encodeURIComponent(t)}`;
 const tv = (t, m) => m === "CA" ? `https://www.tradingview.com/symbols/TSX-${t.replace(".TO", "").replace("-", ".")}/` : `https://www.tradingview.com/symbols/${t.replace("-", ".")}/`;
+
+function timingBlock(p, latest) {
+  const t = p.timing, b = latest.baseline;
+  if (!t) return `<div class="timing"><div class="tl">Timing</div>Not enough similar past flags yet.</div>`;
+  const x = d => ((d - 1) / 19 * 100).toFixed(1);
+  return `<div class="timing">
+    <div class="tl">Timing · from ${t.n.toLocaleString()} ${t.basis}</div>
+    <div class="ln">Best close usually came around <b>day ${t.peak_day_median}</b> <span>(middle half: days ${t.peak_day_q1}–${t.peak_day_q3}) → check back ~${addBiz(latest.date, t.peak_day_median)}</span></div>
+    <div class="days"><div class="iqr" style="left:${x(t.peak_day_q1)}%;width:${x(t.peak_day_q3) - x(t.peak_day_q1)}%"></div><div class="med" style="left:calc(${x(t.peak_day_median)}% - 1px)"></div></div>
+    <div class="dayaxis"><span>day 1</span><span>10</span><span>20 trading days</span></div>
+    <div class="ln">Hit +5% at some point within 20 days: <b>${(t.hit5_in20 * 100).toFixed(0)}%</b>${b ? ` <span>(any stock: ${(b.hit5_in20 * 100).toFixed(0)}%)</span>` : ""}</div>
+    <div class="ln">Typical result after 20 days: <b class="${cls(t.ret20_median)}">${pct(t.ret20_median)}</b> <span>· ended lower ${(t.down20 * 100).toFixed(0)}% of the time</span></div>
+  </div>`;
+}
 
 async function j(name) { const r = await fetch(`data/${name}?v=${Date.now()}`); return r.ok ? r.json() : null; }
 
 (async () => {
-  const [latest, stats, paper, hist] = await Promise.all(["latest.json", "stats.json", "paper.json", "history.json"].map(j));
+  const [latest, stats, paper, hist, lt] = await Promise.all(["latest.json", "stats.json", "paper.json", "history.json", "longterm.json"].map(j));
   if (!latest) { document.getElementById("sub").textContent = "No data yet. The first run hasn't happened."; return; }
   for (const [k, v] of Object.entries(stats.signals)) LABELS[k] = v.label;
   const S = stats.summary;
@@ -136,10 +181,41 @@ async function j(name) { const r = await fetch(`data/${name}?v=${Date.now()}`); 
       <div class="row"><span class="px mono">$${p.close.toFixed(2)}</span><span class="chg mono ${cls(p.chg1)}">${pct(p.chg1)}</span></div>
       <div class="chips">${p.labels.map(l => `<span class="chip">${l}</span>`).join("")}</div>
       <ul class="why">${p.reasons.map(r => `<li>${r}</li>`).join("")}</ul>
-      <div class="src">Score ${p.score.toFixed(2)} (sum of learned signal weights)</div>
+      ${timingBlock(p, latest)}
+      ${analystLine(p.info, p.close)}
+      <div class="src" style="margin-top:10px">Score ${p.score.toFixed(2)} (sum of learned signal weights)</div>
       <div class="score"><i style="width:${(p.score / maxScore * 100).toFixed(0)}%"></i></div>
       <div class="links"><a href="${yahoo(p.ticker)}" target="_blank" rel="noopener">Yahoo Finance</a><a href="${tv(p.ticker, p.market)}" target="_blank" rel="noopener">TradingView chart</a></div>
     </div>`).join("") : `<div class="empty">Nothing met the rules at the last close.</div>`;
+
+  // Long-term
+  if (lt) {
+    const lab = { "20": "after 1 month", "60": "after 3 months", "120": "after 6 months" };
+    document.getElementById("lttrack").innerHTML = Object.entries(lt.track).map(([h, r]) => `<div class="stat"><div class="k">Past picks beat the market ${lab[h]}</div>
+      <div class="v mono">${r.hit == null ? "–" : (r.hit * 100).toFixed(0) + "%"}</div><div class="k">avg ${pct(r.mean_ex)} vs market · ${r.n.toLocaleString()} graded</div></div>`).join("");
+    document.getElementById("ltpicks").innerHTML = lt.picks.length ? lt.picks.map((p, i) => {
+      const lo = Math.min(p.range_low, p.info?.targetMeanPrice ?? Infinity), hi = Math.max(p.range_high, p.info?.targetMeanPrice ?? 0);
+      const pos = v => ((v - p.range_low) / (p.range_high - p.range_low) * 100).toFixed(1);
+      const tgt = p.info?.targetMeanPrice;
+      return `<div class="card">
+        <div class="rank mono">#${i + 1}</div>
+        <div class="tick">${p.ticker.replace(".TO", "")}<span class="mk ${p.market}">${p.market === "CA" ? "TSX" : "US"}</span></div>
+        <div class="name">${p.name}${p.info?.sector ? " · " + p.info.sector : ""}</div>
+        <div class="row"><span class="px mono">$${p.close.toFixed(2)}</span></div>
+        <div class="kv">
+          <div><span>12-month return</span><b class="mono ${cls(p.mom12)}">${pct(p.mom12, 0)}</b></div>
+          <div><span>Yearly volatility</span><b class="mono">${(p.vol * 100).toFixed(0)}%</b></div>
+          <div><span>Below 52-week high</span><b class="mono">${pct(p.dd)}</b></div>
+          <div><span>Above 200-day average</span><b class="mono">${pct(p.above200)}</b></div>
+        </div>
+        <div class="range"><div class="now" style="left:calc(${pos(p.close)}% - 1px)" title="Price now"></div>${tgt && tgt > p.range_low && tgt < p.range_high ? `<div class="tgt" style="left:calc(${pos(tgt)}% - 1px)" title="Analyst target"></div>` : ""}</div>
+        <div class="rangelbl"><span class="mono">$${p.range_low.toFixed(0)}</span><span>normal 1-year range${tgt ? ' · <span style="color:var(--us)">▌</span> analyst target' : ""}</span><span class="mono">$${p.range_high.toFixed(0)}</span></div>
+        ${analystLine(p.info, p.close)}
+        <div class="links"><a href="${yahoo(p.ticker)}" target="_blank" rel="noopener">Yahoo Finance</a><a href="${tv(p.ticker, p.market)}" target="_blank" rel="noopener">TradingView chart</a></div>
+      </div>`; }).join("") : `<div class="empty">No stocks met the long-term rules at the last close.</div>`;
+  }
+  if (latest.baseline) document.getElementById("timenote").textContent =
+    `Timing is how similar past flags played out, not a forecast. For comparison, a random stock on a random day hit +5% within 20 trading days ${(latest.baseline.hit5_in20 * 100).toFixed(0)}% of the time. A signal is only useful if it does clearly better than that.`;
 
   // Scoreboard
   const sig = Object.entries(stats.signals).sort((a, b) => b[1].weight - a[1].weight);
