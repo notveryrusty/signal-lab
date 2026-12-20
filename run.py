@@ -228,11 +228,12 @@ def main(fake=False):
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     site = f"https://{repo.split('/')[0].lower()}.github.io/{repo.split('/')[1]}/" if "/" in repo else ""
     # Day-trading test: most liquid names to watch intraday, and a 60-day backtest of the rules
-    dv = (P["close"] * P["volume"]).rolling(20).mean().iloc[-1]
     liquid = []
     for market, n in (("US", 30), ("CA", 15)):
-        names = [t for t in dv.index if uni.get(t, {}).get("market") == market]
-        liquid += dv[names].sort_values(ascending=False).head(n).index.tolist()
+        mp = markets[market]
+        dv = (mp["close"] * mp["volume"]).rolling(20, min_periods=10).mean().iloc[-1]
+        dv = dv.drop(labels=[C.BENCH[market]], errors="ignore").dropna()
+        liquid += dv.sort_values(ascending=False).head(n).index.tolist()
     dump("daytrade_universe.json", {"liquid": liquid, "date": latest_date})
     if not fake:
         from screener import daytrade
