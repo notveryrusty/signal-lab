@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Lab · $1,000 day-trade test</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232a32; --text:#e7ecf1; --dim:#8a96a3; --faint:#56616d;
+          --up:#3ddc97; --down:#ff5c7a; --accent:#c9f24b; --us:#7aa7ff; --ca:#ff8a5c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 "Space Grotesk", system-ui, sans-serif; }
+  .mono { font-family:"JetBrains Mono", ui-monospace, monospace; }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:18px; }
+  h1 { margin:0; font-size:34px; letter-spacing:-0.02em; } h1 span { color:var(--accent); }
+  .sub { color:var(--dim); margin-top:4px; }
+  .tabsnav { display:flex; gap:6px; margin-top:14px; }
+  .tabsnav a { padding:7px 14px; border-radius:9px; border:1px solid var(--line); color:var(--dim); text-decoration:none; font-size:14px; }
+  .tabsnav a.on { background:var(--panel2); color:var(--text); border-color:#38424d; }
+  .status { border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:6px 12px; font-size:13px; color:var(--dim); }
+  .status i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--faint); vertical-align:1px; }
+  .status.live i { background:var(--up); box-shadow:0 0 0 4px #3ddc9722; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:0.14em; color:var(--dim); margin:36px 0 14px; font-weight:500; }
+  h2 small { text-transform:none; letter-spacing:0; color:var(--faint); margin-left:8px; font-size:13px; }
+  .hero { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:22px; }
+  @media (max-width:860px) { .hero { grid-template-columns:1fr; } }
+  .big { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .big.main { border-color:#3b4a1f; background:linear-gradient(180deg,#151a10,var(--panel)); }
+  .big .k { color:var(--dim); font-size:13px; } .big .v { font-size:38px; font-weight:600; letter-spacing:-0.02em; margin:4px 0 0; }
+  .big .d { font-size:15px; }
+  .up { color:var(--up); } .down { color:var(--down); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .two { display:grid; grid-template-columns:3fr 2fr; gap:12px; } @media (max-width:860px) { .two { grid-template-columns:1fr; } }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; font-size:14px; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:12px; text-transform:uppercase; letter-spacing:0.08em; background:var(--panel2); }
+  tr:last-child td { border-bottom:0; } td.num, th.num { text-align:right; }
+  .why { font-size:12px; padding:2px 8px; border-radius:999px; background:var(--panel2); border:1px solid var(--line); color:var(--dim); }
+  .why.target { color:var(--up); border-color:#1f4a37; } .why.stop { color:var(--down); border-color:#4a1f29; }
+  .mk { font-size:11px; padding:2px 6px; border-radius:5px; margin-left:6px; } .mk.US { background:#1b2740; color:var(--us); } .mk.CA { background:#3a2217; color:var(--ca); }
+  .note { color:var(--faint); font-size:13px; margin-top:8px; }
+  .empty { color:var(--dim); background:var(--panel); border:1px dashed var(--line); border-radius:14px; padding:22px; }
+  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; } .stat .k { color:var(--dim); font-size:12px; } .stat .v { font-size:22px; }
+  .rules { color:var(--dim); font-size:14px; } .rules li { margin:4px 0; }
+  .scroll { overflow-x:auto; }
+  footer { margin-top:44px; color:var(--faint); font-size:12.5px; border-top:1px solid var(--line); padding-top:16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Signal<span>Lab</span></h1><div class="sub">$1,000 fake-money day-trading test · started <span id="startd"></span></div></div>
+    <div class="status" id="status"><i></i>Loading…</div>
+  </header>
+  <div class="tabsnav"><a href="./">Screener</a><a class="on" href="daytrade.html">Day-trade test</a></div>
+
+  <div class="hero" id="hero"></div>
+
+  <h2>Today <small id="todaylbl"></small></h2>
+  <div class="two">
+    <div class="card"><canvas id="today" height="170"></canvas></div>
+    <div id="openpos"></div>
+  </div>
+  <div class="scroll" style="margin-top:12px"><table id="trades"></table></div>
+
+  <h2>Day by day</h2>
+  <div class="scroll"><table id="daily"></table></div>
+  <div class="note">Holiday week: Thursday Dec 24 is a half day (markets close at 1:00 pm) and Friday Dec 25 is closed.</div>
+
+  <h2>Backtest <small>same rules replayed on the last ~60 days of 5-minute prices, starting from $1,000</small></h2>
+  <div class="two">
+    <div class="card"><canvas id="bt" height="170"></canvas></div>
+    <div class="stats" id="btstats"></div>
+  </div>
+  <div class="note" id="btnote"></div>
+
+  <h2>The rules</h2>
+  <div class="card rules"><ul>
+    <li>Watches about 55 stocks each day: the 30 most-traded US stocks, the 15 most-traded TSX stocks, and the screener's top 10 picks from the night before.</li>
+    <li>9:30–10:00 sets each stock's opening range (its high and low in the first 30 minutes).</li>
+    <li>After 10:00, it buys when a 5-minute bar closes above the opening-range high, above the day's average price (VWAP), on at least 1.5× normal volume. At most 3 positions at once, each about a third of the account, and one trade per stock per day.</li>
+    <li>Each trade gets a stop at the opening-range low (never more than 1.5% below the buy price) and a target at twice that risk.</li>
+    <li>No new buys in the last hour. Everything is sold 10 minutes before the close, so it never holds overnight.</li>
+    <li>Prices are checked every 15 minutes, but the rules replay every 5-minute bar, so a late check doesn't change the decisions. Fills assume the bar's closing price plus 0.05% slippage.</li>
+  </ul></div>
+
+  <footer>Fake money only. "Wealthsimple fees" adds the 1.5% currency conversion Wealthsimple charges on each US buy and each US sell in a CAD account. TSX trades have no conversion fee. One week of results is mostly luck either way: a strategy needs a few months of live results before it means much.</footer>
+</div>
+<script>
+const money = x => x == null ? "–" : "$" + x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = x => x == null ? "–" : (x > 0 ? "+" : "") + (x * 100).toFixed(2) + "%";
+const cls = x => x > 0 ? "up" : x < 0 ? "down" : "";
+const mk = t => `<b>${t.replace(".TO", "")}</b><span class="mk ${t.endsWith(".TO") ? "CA" : "US"}">${t.endsWith(".TO") ? "TSX" : "US"}</span>`;
+const COLORS = { gross: "#c9f24b", ws: "#ff8a5c", tsx: "#7aa7ff" };
+const grid = { x: { ticks: { color: "#56616d", maxTicksLimit: 8 }, grid: { color: "#1a2027" } }, y: { ticks: { color: "#56616d", callback: v => "$" + v }, grid: { color: "#1a2027" } } };
+async function j(n) { const r = await fetch(`data/${n}?v=${Date.now()}`); return r.ok ? r.json() : null; }
+
+(async () => {
+  const [st, bt] = await Promise.all([j("daytrade.json"), j("daytrade_backtest.json")]);
+  const modes = (st && st.modes) || (bt && bt.summary.modes) || { gross: "All stocks, before fees", ws: "All stocks, Wealthsimple fees", tsx: "TSX only (no conversion fee)" };
+  const start = st ? st.start_date : "2026-12-21", cash = st ? st.start_cash : 1000;
+  document.getElementById("startd").textContent = new Date(start + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
+  const days = (st && st.days) || [];
+  const last = days[days.length - 1];
+  const live = last && last.status === "live";
+  const s = document.getElementById("status");
+  s.className = "status" + (live ? " live" : "");
+  s.innerHTML = `<i></i>${live ? "Market open · trading" : days.length ? "Market closed" : "Starts " + new Date(start + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long" }) + " 9:30 am"}${st && st.updated ? " · updated " + st.updated.slice(5) : ""}`;
+
+  document.getElementById("hero").innerHTML = Object.entries(modes).map(([m, label], i) => {
+    const v = last ? last[m].end : cash, r = v / cash - 1;
+    const dayr = last ? last[m].end / last[m].start - 1 : null;
+    return `<div class="big ${i === 0 ? "main" : ""}"><div class="k">${label}</div><div class="v mono">${money(v)}</div>
+      <div class="d mono"><span class="${cls(r)}">${pct(r)} total</span>${dayr != null ? ` · <span class="${cls(dayr)}">${pct(dayr)} today</span>` : ""}</div></div>`;
+  }).join("");
+
+  // Today
+  if (last) {
+    document.getElementById("todaylbl").textContent = new Date(last.date + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric" }) + (live ? " · live" : " · final");
+    new Chart(document.getElementById("today"), { type: "line",
+      data: { labels: last.gross.curve.map(c => c[0]), datasets: Object.keys(modes).map(m => ({ label: modes[m], data: last[m].curve.map(c => c[1]), borderColor: COLORS[m], borderWidth: m === "gross" ? 2 : 1.5, pointRadius: 0, tension: 0.1 })) },
+      options: { interaction: { mode: "index", intersect: false }, plugins: { legend: { labels: { color: "#8a96a3", boxWidth: 12 } } }, scales: grid } });
+    const op = last.gross.open;
+    document.getElementById("openpos").innerHTML = op.length ? `<table><tr><th>Holding now</th><th class="num">In</th><th class="num">Buy</th><th class="num">Now</th><th class="num">P&L</th></tr>` +
+      op.map(o => `<tr><td>${mk(o.ticker)}</td><td class="num mono">${o.in}</td><td class="num mono">${o.entry}</td><td class="num mono">${o.now}</td><td class="num mono ${cls(o.pnl)}">${money(o.pnl)}</td></tr>`).join("") + `</table>`
+      : `<div class="empty">${live ? "No open positions right now." : "All positions closed for the day."}</div>`;
+    const tr = last.gross.trades;
+    document.getElementById("trades").innerHTML = tr.length ? `<tr><th>Stock</th><th>Bought</th><th>Sold</th><th class="num">Buy</th><th class="num">Sell</th><th class="num">Return</th><th class="num">P&L (before fees)</th><th>Why sold</th></tr>` +
+      tr.map(t => `<tr><td>${mk(t.ticker)}</td><td class="mono">${t.in}</td><td class="mono">${t.out}</td><td class="num mono">${t.entry}</td><td class="num mono">${t.exit}</td><td class="num mono ${cls(t.ret)}">${pct(t.ret)}</td><td class="num mono ${cls(t.pnl)}">${money(t.pnl)}</td><td><span class="why ${t.why === "target" ? "target" : t.why === "stop" ? "stop" : ""}">${t.why}</span></td></tr>`).join("")
+      : `<tr><td class="empty" style="border:0">No closed trades yet today.</td></tr>`;
+  } else {
+    document.getElementById("todaylbl").textContent = "waiting for the first trading day";
+    document.getElementById("openpos").innerHTML = `<div class="empty">The test starts at the open on ${new Date(start + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}. First trades can happen after 10:00 am.</div>`;
+  }
+
+  // Daily
+  document.getElementById("daily").innerHTML = `<tr><th>Day</th>${Object.values(modes).map(l => `<th class="num">${l}</th>`).join("")}<th class="num">Trades</th><th class="num">Wins</th></tr>` +
+    (days.length ? days.map(d => `<tr><td class="mono">${d.date}${d.status === "live" ? ' <span class="why">live</span>' : ""}</td>` +
+      Object.keys(modes).map(m => { const r = d[m].end / d[m].start - 1; return `<td class="num mono">${money(d[m].end)} <span class="${cls(r)}">${pct(r)}</span></td>`; }).join("") +
+      `<td class="num mono">${d.gross.trades.length}</td><td class="num mono">${d.gross.trades.filter(t => t.pnl > 0).length}</td></tr>`).join("")
+      : `<tr><td colspan="6" style="color:var(--dim)">No trading days yet.</td></tr>`);
+
+  // Backtest
+  if (bt) {
+    const S = bt.summary;
+    const ds = Object.keys(modes).map(m => ({ label: modes[m], data: bt.days.map(d => d[m]), borderColor: COLORS[m], borderWidth: m === "gross" ? 2 : 1.5, pointRadius: 0, tension: 0.1 }));
+    if (bt.spy) ds.push({ label: "Just holding SPY", data: bt.days.map(d => bt.spy[d.date]), borderColor: "#56616d", borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0 });
+    new Chart(document.getElementById("bt"), { type: "line", data: { labels: bt.days.map(d => d.date.slice(5)), datasets: ds },
+      options: { interaction: { mode: "index", intersect: false }, plugins: { legend: { labels: { color: "#8a96a3", boxWidth: 12 } } }, scales: grid } });
+    const items = [
+      ...Object.keys(modes).map(m => [modes[m], money(S[m]), cls(S[m] - S.start_cash)]),
+      ["Just holding SPY", money(S.spy_end), cls((S.spy_end || 0) - S.start_cash)],
+      ["Trades", S.trades.toLocaleString(), ""], ["Win rate", S.win_rate == null ? "–" : (S.win_rate * 100).toFixed(0) + "%", ""],
+      ["Avg trade (before fees)", pct(S.avg_trade), cls(S.avg_trade)], ["Green days", `${S.green_days} of ${S.n_days}`, ""],
+    ];
+    document.getElementById("btstats").innerHTML = items.map(([k, v, c]) => `<div class="stat"><div class="k">${k}</div><div class="v mono ${c}">${v}</div></div>`).join("");
+    document.getElementById("btnote").textContent = `${S.start} to ${S.end}. Yahoo only keeps about 60 days of 5-minute prices, so that's as far back as the backtest can go. The live test is the one that counts.`;
+  } else {
+    document.getElementById("bt").parentElement.style.display = "none"; document.getElementById("btstats").innerHTML = `<div class="empty" style="grid-column:1/-1">Backtest appears after the next nightly run.</div>`;
+  }
+})();
+</script>
+</body>
+</html>

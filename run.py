@@ -216,7 +216,7 @@ def main(fake=False):
 
     def dump(name, obj):
         with open(os.path.join(DATA, name), "w") as f:
-            json.dump(obj, f, separators=(",", ":"), default=lambda x: None)
+            json.dump(obj, f, separators=(",", ":"), default=lambda x: x.item() if hasattr(x, "item") else None)
     dump("latest.json", latest)
     dump("stats.json", {"signals": stats, "summary": summary, "config": {
         "hold_days": C.HOLD_DAYS, "paper_picks": C.PAPER_PICKS, "start_cash": C.START_CASH, "shrink_n": C.SHRINK_N}})
@@ -227,7 +227,21 @@ def main(fake=False):
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     site = f"https://{repo.split('/')[0].lower()}.github.io/{repo.split('/')[1]}/" if "/" in repo else ""
+    # Day-trading test: most liquid names to watch intraday, and a 60-day backtest of the rules
+    dv = (P["close"] * P["volume"]).rolling(20).mean().iloc[-1]
+    liquid = []
+    for market, n in (("US", 30), ("CA", 15)):
+        names = [t for t in dv.index if uni.get(t, {}).get("market") == market]
+        liquid += dv[names].sort_values(ascending=False).head(n).index.tolist()
+    dump("daytrade_universe.json", {"liquid": liquid, "date": latest_date})
     if not fake:
+        from screener import daytrade
+        try:
+            bt = daytrade.backtest(liquid, log, closes["US"].get(C.BENCH["US"]))
+            if bt:
+                dump("daytrade_backtest.json", bt)
+        except Exception as e:
+            print(f"day-trade backtest failed: {e}")
         notify.send(latest, site)
 
 
