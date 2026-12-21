@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Lab · Talk</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232a32; --text:#e7ecf1; --dim:#8a96a3; --faint:#56616d; --up:#3ddc97; --down:#ff5c7a; --accent:#c9f24b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 "Space Grotesk", system-ui, sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:28px 20px 40px; min-height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:18px; }
+  h1 { margin:0; font-size:34px; letter-spacing:-0.02em; } h1 span { color:var(--accent); }
+  .sub { color:var(--dim); margin-top:4px; }
+  .tabsnav { display:flex; gap:6px; margin-top:14px; }
+  .tabsnav a { padding:7px 14px; border-radius:9px; border:1px solid var(--line); color:var(--dim); text-decoration:none; font-size:14px; }
+  .tabsnav a.on { background:var(--panel2); color:var(--text); border-color:#38424d; }
+  .mode { font-size:13px; color:var(--dim); border:1px solid var(--line); border-radius:999px; padding:6px 12px; background:var(--panel); cursor:pointer; }
+  .mode b { color:var(--accent); font-weight:500; }
+  #log { flex:1; margin:22px 0; display:flex; flex-direction:column; gap:12px; }
+  .msg { max-width:85%; padding:12px 15px; border-radius:14px; white-space:pre-wrap; }
+  .me { align-self:flex-end; background:#1e2614; border:1px solid #3b4a1f; }
+  .bot { align-self:flex-start; background:var(--panel); border:1px solid var(--line); }
+  .bot .who { font-size:11px; color:var(--faint); text-transform:uppercase; letter-spacing:0.12em; margin-bottom:4px; }
+  .hint { color:var(--dim); text-align:center; font-size:14px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:10px; }
+  .chip { background:var(--panel); border:1px solid var(--line); color:var(--dim); border-radius:999px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
+  .chip:hover { color:var(--text); border-color:#38424d; }
+  .bar { position:sticky; bottom:0; background:linear-gradient(180deg, transparent, var(--bg) 30%); padding-top:20px; }
+  .controls { display:flex; align-items:center; gap:12px; }
+  .mic { width:72px; height:72px; flex:none; border-radius:50%; border:0; cursor:pointer; background:var(--accent); color:#11150a; display:grid; place-items:center; transition:transform .15s, box-shadow .15s; }
+  .mic:hover { transform:scale(1.04); }
+  .mic.listening { background:var(--down); color:#fff; box-shadow:0 0 0 10px #ff5c7a22, 0 0 0 20px #ff5c7a11; animation:pulse 1.2s infinite; }
+  .mic.thinking { background:#38424d; color:var(--text); }
+  @keyframes pulse { 50% { box-shadow:0 0 0 14px #ff5c7a22, 0 0 0 28px #ff5c7a0a; } }
+  .mic svg { width:30px; height:30px; }
+  form { flex:1; display:flex; gap:8px; }
+  input[type=text], input[type=password], select { flex:1; background:var(--panel); border:1px solid var(--line); border-radius:12px; color:var(--text); padding:13px 14px; font:inherit; }
+  button.send { background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:12px; padding:0 16px; font:inherit; cursor:pointer; }
+  .live { color:var(--dim); font-size:13px; min-height:20px; margin:8px 0 0 86px; font-style:italic; }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:16px; max-width:520px; width:92%; padding:22px; }
+  dialog::backdrop { background:#000a; }
+  dialog h3 { margin:0 0 6px; } dialog p { color:var(--dim); font-size:14px; margin:6px 0 14px; }
+  dialog label { display:block; font-size:13px; color:var(--dim); margin:14px 0 6px; }
+  dialog .row { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
+  dialog button { background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:9px 14px; font:inherit; cursor:pointer; }
+  dialog button.primary { background:var(--accent); color:#11150a; border-color:var(--accent); }
+  .toggle { display:flex; align-items:center; gap:8px; margin-top:14px; font-size:14px; color:var(--dim); }
+  a { color:var(--accent); }
+  .warn { color:#e8c35a; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Signal<span>Lab</span></h1><div class="sub">Ask about your picks, your $1,000 tests, or the market in general.</div></div>
+    <div class="mode" id="mode" title="Settings"></div>
+  </header>
+  <div class="tabsnav"><a href="./">Screener</a><a href="daytrade.html">$1,000 tests</a><a class="on" href="assistant.html">Talk</a></div>
+
+  <div id="log">
+    <div class="hint" id="hint">Tap the mic and ask something, or try one of these:
+      <div class="chips">
+        <button class="chip">How did the day trader do today?</button>
+        <button class="chip">What's in the long-term portfolio?</button>
+        <button class="chip">What are today's top picks?</button>
+        <button class="chip">What is VWAP?</button>
+        <button class="chip">Is the strategy beating the market?</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="controls">
+      <button class="mic" id="mic" aria-label="Talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <form id="form"><input type="text" id="text" placeholder="…or type a question" autocomplete="off"><button class="send">Send</button></form>
+    </div>
+    <div class="live" id="live"></div>
+  </div>
+</div>
+
+<dialog id="settings">
+  <h3>Settings</h3>
+  <p>Without a key, answers come from your Signal Lab data and a built-in glossary. Add your own Anthropic API key to have full conversations with Claude about the market. The key is saved only in this browser on this device. It is never sent to GitHub, and each question uses a little of your API credit.</p>
+  <label>Anthropic API key (from console.anthropic.com)</label>
+  <input type="password" id="key" placeholder="sk-ant-…">
+  <label>Model</label>
+  <select id="model">
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (fast, cheaper)</option>
+    <option value="claude-opus-5-5">Claude Opus 5.5 (smartest)</option>
+    <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, cheapest)</option>
+  </select>
+  <label>Voice</label>
+  <select id="voice"></select>
+  <div class="toggle"><input type="checkbox" id="speak" checked> <label for="speak" style="margin:0">Read answers out loud</label></div>
+  <div class="row"><button id="clearkey">Remove key</button><button class="primary" id="save">Save</button></div>
+</dialog>
+
+<script>
+// ---------- storage (try/catch: storage can be unavailable) ----------
+const store = { get(k, d) { try { const v = localStorage.getItem("sl_" + k); return v == null ? d : v; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem("sl_" + k, v); } catch {} }, del(k) { try { localStorage.removeItem("sl_" + k); } catch {} } };
+let apiKey = store.get("key", ""), model = store.get("model", "claude-sonnet-5-5"), voiceName = store.get("voice", ""), speakOn = store.get("speak", "1") === "1";
+
+// ---------- data ----------
+const D = {};
+const money = x => x == null ? "unknown" : "$" + Number(x).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = x => x == null ? "unknown" : (x > 0 ? "+" : "") + (x * 100).toFixed(1) + "%";
+const nm = t => t.replace(".TO", "").replace("-", ".");
+async function load() {
+  const files = ["latest", "longterm", "stats", "daytrade", "daytrade_backtest", "lt_portfolio", "history"];
+  await Promise.all(files.map(async f => { try { const r = await fetch(`data/${f}.json?v=${Date.now()}`); if (r.ok) D[f] = await r.json(); } catch {} }));
+}
+
+// Compact snapshot for Claude
+function snapshot() {
+  const out = { as_of: D.latest?.date };
+  if (D.latest) out.short_term_watchlist = D.latest.picks.map(p => ({ t: p.ticker, name: p.name, close: p.close, why: p.reasons, score: p.score,
+    timing: p.timing && { typical_best_day: p.timing.peak_day_median, hit5pct_in20d: p.timing.hit5_in20, median_20d: p.timing.ret20_median },
+    analyst_target: p.info?.targetMeanPrice })) , out.baseline_any_stock = D.latest.baseline;
+  if (D.longterm) out.long_term_candidates = D.longterm.picks.map(p => ({ t: p.ticker, name: p.name, close: p.close, ret12m: p.mom12, vol: p.vol, below_high: p.dd, analyst_target: p.info?.targetMeanPrice, sector: p.info?.sector })),
+    out.long_term_track_record = D.longterm.track;
+  if (D.stats) out.signal_scoreboard = Object.fromEntries(Object.entries(D.stats.signals).map(([k, v]) => [v.label, { graded: v.n, beat_market_5d: v.hit5, avg_vs_market_5d: v.mean_ex5, weight: v.weight }]));
+  if (D.daytrade) out.day_trading_test = { start: D.daytrade.start_date, start_cash: D.daytrade.start_cash, modes: D.daytrade.modes,
+    days: D.daytrade.days.map(d => ({ date: d.date, status: d.status, ...Object.fromEntries(Object.keys(D.daytrade.modes).map(m => [m, { start: d[m].start, end: d[m].end, fees: d[m].fees, trades: d[m].trades, open: d[m].open }])) })) };
+  if (D.daytrade_backtest) out.day_trading_backtest_60d = D.daytrade_backtest.summary;
+  if (D.lt_portfolio) out.long_term_portfolio = { start: D.lt_portfolio.start_date, value: D.lt_portfolio.value, after_fees: D.lt_portfolio.net,
+    holdings: D.lt_portfolio.holdings?.map(h => ({ t: h.ticker, bought: h.entry, now: h.now, ret: h.ret })), spy_equiv: D.lt_portfolio.history?.slice(-1)[0]?.spy, trades: D.lt_portfolio.trades?.slice(-10) };
+  return JSON.stringify(out);
+}
+
+// ---------- built-in answers (no key) ----------
+const GLOSSARY = {
+  "vwap": "VWAP is the volume-weighted average price: the average price a stock has traded at today, weighted by how many shares changed hands at each price. Day traders treat being above VWAP as a sign buyers are in control.",
+  "opening range": "The opening range is a stock's high and low during the first 30 minutes of trading. The day trader buys when the price breaks above that high on heavy volume.",
+  "breakout": "A breakout is when a stock's price moves above a level it couldn't get past before, like its 50-day high. The idea is that new buyers are pushing it into fresh territory.",
+  "stop": "A stop-loss is a price where you automatically sell to cap a loss. The day trader sets one at the opening-range low, never more than 1.5% below where it bought.",
+  "momentum": "Momentum is the tendency for stocks that have gone up a lot recently to keep going up for a while. The screener looks at 3-month and 12-month returns.",
+  "rsi": "RSI, the relative strength index, is a 0 to 100 gauge of how hard a stock has been bought or sold lately. Under 30 is called oversold.",
+  "volatility": "Volatility is how much a stock's price swings around. A yearly volatility of 30% means a normal year could see the price move roughly 30% up or down.",
+  "spy": "SPY is a fund that holds the 500 biggest US companies, the S&P 500. It's the benchmark: if a strategy can't beat just holding SPY, it isn't adding anything.",
+  "etf": "An ETF is a fund that trades like a stock and holds a basket of investments, like SPY holding the S&P 500 or XIU holding Canada's 60 biggest companies.",
+  "52-week high": "A 52-week high is the highest price a stock has reached in the past year. Stocks making new highs often keep going, which is why it's one of the screener's signals.",
+  "fees": "On a regular Wealthsimple CAD account, buying or selling a US stock costs a 1.5% currency conversion fee each way, about 3% per round trip. TSX stocks have no conversion fee.",
+  "200-day": "The 200-day average is a stock's average closing price over the last 200 trading days. Being above a rising 200-day average is a common definition of a long-term uptrend.",
+  "dividend": "A dividend is cash a company pays its shareholders, usually every quarter. Dividend yield is that yearly payout divided by the share price.",
+  "p/e": "The P/E ratio is the share price divided by a year of earnings per share. It tells you how many dollars investors pay for each dollar of profit.",
+};
+function builtIn(q) {
+  q = q.toLowerCase();
+  for (const [k, v] of Object.entries(GLOSSARY)) if (q.includes(k) || (k === "stop" && q.includes("stop loss")) || (k === "p/e" && q.includes("p e ratio"))) return v;
+  const dt = D.daytrade, last = dt?.days?.[dt.days.length - 1];
+  const tickers = new Set([...(D.latest?.picks || []).map(p => p.ticker), ...(D.longterm?.picks || []).map(p => p.ticker), ...(D.lt_portfolio?.holdings || []).map(h => h.ticker)]);
+  for (const t of tickers) {
+    const re = new RegExp(`\\b${nm(t).toLowerCase().replace(".", "\\.?")}\\b`);
+    const p = D.latest?.picks.find(x => x.ticker === t), l = D.longterm?.picks.find(x => x.ticker === t), h = D.lt_portfolio?.holdings?.find(x => x.ticker === t);
+    const name = (p || l || h)?.name || "";
+    if (re.test(q) || (name && q.includes(name.toLowerCase().split(" ")[0]) && name.split(" ")[0].length > 3)) {
+      const parts = [];
+      if (p) parts.push(`${nm(t)} is on today's short-term watchlist at ${money(p.close)}. It was flagged because: ${p.reasons.join("; ")}.` + (p.timing ? ` Similar past flags usually hit their best price around day ${p.timing.peak_day_median}, and reached 5% gains within 20 days ${Math.round(p.timing.hit5_in20 * 100)}% of the time.` : ""));
+      if (l) parts.push(`${nm(t)} is a long-term candidate: up ${pct(l.mom12)} over 12 months, ${pct(l.dd)} from its high, with a normal yearly swing of about ${Math.round(l.vol * 100)}%.`);
+      if (h) parts.push(`The long-term portfolio holds it, bought at ${money(h.entry)}, now ${money(h.now)}, ${pct(h.ret)}.`);
+      const tgt = (p || l)?.info?.targetMeanPrice;
+      if (tgt) parts.push(`Analysts' average target is ${money(tgt)}.`);
+      return parts.join(" ");
+    }
+  }
+  if (/pick|watch|buy next|look at|research/.test(q) && D.latest) {
+    return `Today's top short-term picks are ` + D.latest.picks.slice(0, 5).map(p => `${nm(p.ticker)} (${p.labels.join(", ").toLowerCase()})`).join("; ") +
+      `. Top long-term candidates are ` + (D.longterm?.picks || []).slice(0, 5).map(p => nm(p.ticker)).join(", ") + ". These are flags to research, not buy signals.";
+  }
+  if (/day ?trad|today|trade|bought|buy|sold|sell/.test(q) && last) {
+    const g = last.gross, tr = g.trades;
+    let s = `On ${last.date} the day trader went from ${money(g.start)} to ${money(g.end)} before fees. `;
+    s += tr.length ? "It traded " + tr.map(t => `${nm(t.ticker)}: bought ${t.in} at ${t.entry}, sold ${t.out} at ${t.exit}, ${pct(t.ret)}`).join("; ") + ". " : "It hasn't closed any trades yet. ";
+    if (g.open.length) s += "Still holding " + g.open.map(o => `${nm(o.ticker)} at ${o.now}`).join(", ") + ". ";
+    s += `With Wealthsimple fees it would be at ${money(last.ws.end)}, and the TSX-only version is at ${money(last.tsx.end)}.`;
+    return s;
+  }
+  if (/long|portfolio|hold/.test(q) && D.lt_portfolio?.holdings?.length) {
+    const lp = D.lt_portfolio, sp = lp.history.slice(-1)[0].spy;
+    return `The long-term portfolio is worth ${money(lp.value)} before fees and ${money(lp.net)} after fees, versus ${money(sp)} if you'd just held SPY. It holds ` +
+      lp.holdings.map(h => `${nm(h.ticker)} ${pct(h.ret)}`).join(", ") + ". It reviews on the first trading day of each month.";
+  }
+  if (/beat|working|good|trust|profit|market/.test(q)) {
+    const b = D.daytrade_backtest?.summary, S = D.stats?.summary;
+    let s = "";
+    if (b) s += `Over the last ${b.n_days} days of backtesting, the day trader turned $1,000 into ${money(b.gross)} before fees, versus ${money(b.spy_end)} holding SPY, with a ${Math.round(b.win_rate * 100)}% win rate. `;
+    if (S) s += `The screener's top picks beat the market over 5 days ${Math.round(S.top_hit5 * 100)}% of the time. `;
+    return s + "So far there's no clear edge. It needs a few months of live results before it should be trusted with real money.";
+  }
+  return "I can answer from your Signal Lab data: try asking about today's trades, the long-term portfolio, top picks, a ticker on the lists, or a term like VWAP. For open-ended market questions, add an Anthropic API key in settings, top right.";
+}
+
+// ---------- Claude ----------
+const history = [];
+async function askClaude(q) {
+  history.push({ role: "user", content: q });
+  const system = `You are the voice assistant inside Signal Lab, Russell's personal stock research site. He's learning how markets work and testing strategies with fake money.
+Your replies are read aloud, so talk like a person: short sentences, no markdown, no lists or headings, no tables, spell out symbols naturally. Keep answers to about 2 to 5 sentences unless he asks for detail.
+Use the Signal Lab data below for anything about his picks, portfolios and tests. Explain market ideas plainly. Be honest about uncertainty and about how little a few days of results prove.
+You can't place trades or see his Wealthsimple account. You're not a licensed financial advisor: give him facts and trade-offs so he can decide, rather than telling him to buy or sell something with real money.
+Today is ${new Date().toDateString()}. Signal Lab data (JSON):\n${snapshot()}`;
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+    body: JSON.stringify({ model, max_tokens: 600, system, messages: history.slice(-12) }),
+  });
+  const js = await r.json();
+  if (!r.ok) { history.pop(); throw new Error(js?.error?.message || r.statusText); }
+  const text = js.content.filter(c => c.type === "text").map(c => c.text).join("").trim();
+  history.push({ role: "assistant", content: text });
+  return text;
+}
+
+// ---------- UI ----------
+const log = document.getElementById("log"), mic = document.getElementById("mic"), live = document.getElementById("live");
+function add(cls, text, who) {
+  document.getElementById("hint")?.remove();
+  const d = document.createElement("div"); d.className = "msg " + cls;
+  d.innerHTML = (who ? `<div class="who">${who}</div>` : "");
+  d.appendChild(document.createTextNode(text));
+  log.appendChild(d); d.scrollIntoView({ behavior: "smooth", block: "end" }); return d;
+}
+function setMode() { document.getElementById("mode").innerHTML = apiKey ? `Claude · <b>${model.replace("claude-", "").replace(/-/g, " ")}</b> ⚙` : `Built-in answers · <b>add key</b> ⚙`; }
+setMode();
+
+let voices = [];
+function loadVoices() {
+  voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
+  const sel = document.getElementById("voice");
+  sel.innerHTML = voices.map(v => `<option ${v.name === voiceName ? "selected" : ""}>${v.name}</option>`).join("");
+}
+if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function say(text) {
+  if (!speakOn || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/\$/g, " dollars ").replace(/(\d)\.TO\b/g, "$1"));
+  const v = voices.find(v => v.name === voiceName) || voices.find(v => /Samantha|Google US English|Daniel|Karen/.test(v.name));
+  if (v) u.voice = v;
+  u.rate = 1.03; speechSynthesis.speak(u);
+}
+
+async function ask(q) {
+  q = q.trim(); if (!q) return;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  add("me", q);
+  mic.classList.add("thinking");
+  let a;
+  try { a = apiKey ? await askClaude(q) : builtIn(q); }
+  catch (e) { a = `Claude couldn't answer (${e.message}). Here's what I have from your data: ` + builtIn(q); }
+  mic.classList.remove("thinking");
+  add("bot", a, apiKey ? "Claude" : "Signal Lab");
+  say(a);
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+if (SR) {
+  rec = new SR(); rec.lang = "en-CA"; rec.interimResults = true; rec.continuous = false;
+  let finalText = "";
+  rec.onstart = () => { listening = true; finalText = ""; mic.classList.add("listening"); live.textContent = "Listening…"; };
+  rec.onresult = e => { let interim = ""; for (const r of e.results) (r.isFinal ? (finalText = r[0].transcript) : (interim += r[0].transcript)); live.textContent = interim || finalText; };
+  rec.onerror = e => { live.textContent = e.error === "not-allowed" ? "Microphone blocked. Allow it in the address bar, then try again." : "Didn't catch that (" + e.error + ")."; };
+  rec.onend = () => { listening = false; mic.classList.remove("listening"); if (finalText) { live.textContent = ""; ask(finalText); } };
+}
+mic.onclick = () => {
+  if (!rec) { live.textContent = "Voice input needs Chrome or Edge. You can still type below."; return; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  listening ? rec.stop() : rec.start();
+};
+document.addEventListener("keydown", e => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT" && !document.querySelector("dialog[open]")) { e.preventDefault(); mic.click(); } });
+document.getElementById("form").onsubmit = e => { e.preventDefault(); const t = document.getElementById("text"); ask(t.value); t.value = ""; };
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => ask(c.textContent));
+
+const dlg = document.getElementById("settings");
+document.getElementById("mode").onclick = () => { document.getElementById("key").value = apiKey; document.getElementById("model").value = model; document.getElementById("speak").checked = speakOn; dlg.showModal(); };
+document.getElementById("save").onclick = () => {
+  apiKey = document.getElementById("key").value.trim(); model = document.getElementById("model").value;
+  voiceName = document.getElementById("voice").value; speakOn = document.getElementById("speak").checked;
+  apiKey ? store.set("key", apiKey) : store.del("key"); store.set("model", model); store.set("voice", voiceName); store.set("speak", speakOn ? "1" : "0");
+  history.length = 0; setMode(); dlg.close();
+};
+document.getElementById("clearkey").onclick = () => { apiKey = ""; store.del("key"); document.getElementById("key").value = ""; setMode(); };
+
+load();
+</script>
+</body>
+</html>
