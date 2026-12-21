@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Signal Lab · $1,000 day-trade test</title>
+<title>Signal Lab · $1,000 tests</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
@@ -52,12 +52,13 @@
 <body>
 <div class="wrap">
   <header>
-    <div><h1>Signal<span>Lab</span></h1><div class="sub">$1,000 fake-money day-trading test · started <span id="startd"></span></div></div>
+    <div><h1>Signal<span>Lab</span></h1><div class="sub">Two $1,000 fake-money tests: <a href="#day" style="color:var(--accent)">day trading</a> and <a href="#long" style="color:var(--accent)">long-term holding</a> · started <span id="startd"></span></div></div>
     <div class="status" id="status"><i></i>Loading…</div>
   </header>
-  <div class="tabsnav"><a href="./">Screener</a><a class="on" href="daytrade.html">Day-trade test</a></div>
+  <div class="tabsnav"><a href="./">Screener</a><a class="on" href="daytrade.html">$1,000 tests</a></div>
 
-  <div class="hero" id="hero"></div>
+  <h2 id="day">Day trading <small>buys breakouts during the day, sells everything before the close</small></h2>
+  <div class="hero" id="hero" style="margin-top:0"></div>
 
   <h2>Today <small id="todaylbl"></small></h2>
   <div class="two">
@@ -70,7 +71,16 @@
   <div class="scroll"><table id="daily"></table></div>
   <div class="note">Holiday week: Thursday Dec 24 is a half day (markets close at 1:00 pm) and Friday Dec 25 is closed.</div>
 
-  <h2>Backtest <small>same rules replayed on the last ~60 days of 5-minute prices, starting from $1,000</small></h2>
+  <h2 id="long">Long-term holding <small>$1,000 split across the top 5 long-term picks, reviewed on the first trading day of each month</small></h2>
+  <div class="hero" id="lthero" style="margin-top:0"></div>
+  <div class="two" style="margin-top:12px">
+    <div class="card"><canvas id="ltchart" height="170"></canvas></div>
+    <div id="ltholds"></div>
+  </div>
+  <div class="scroll" style="margin-top:12px"><table id="lttrades"></table></div>
+  <div class="note">Picks are steady uptrends: above a rising 200-day average, strong 12-month return, calmer than average, within 15% of their high. Each month, anything that falls out of the long-term top 20 is sold and replaced. "After fees" subtracts Wealthsimple's 1.5% conversion on US buys and sells. It updates every weekday evening.</div>
+
+  <h2>Day-trading backtest <small>same rules replayed on the last ~60 days of 5-minute prices, starting from $1,000</small></h2>
   <div class="two">
     <div class="card"><canvas id="bt" height="170"></canvas></div>
     <div class="stats" id="btstats"></div>
@@ -99,7 +109,7 @@ const grid = { x: { ticks: { color: "#56616d", maxTicksLimit: 8 }, grid: { color
 async function j(n) { const r = await fetch(`data/${n}?v=${Date.now()}`); return r.ok ? r.json() : null; }
 
 (async () => {
-  const [st, bt] = await Promise.all([j("daytrade.json"), j("daytrade_backtest.json")]);
+  const [st, bt, lp] = await Promise.all([j("daytrade.json"), j("daytrade_backtest.json"), j("lt_portfolio.json")]);
   const modes = (st && st.modes) || (bt && bt.summary.modes) || { gross: "All stocks, before fees", ws: "All stocks, Wealthsimple fees", tsx: "TSX only (no conversion fee)" };
   const start = st ? st.start_date : "2026-12-21", cash = st ? st.start_cash : 1000;
   document.getElementById("startd").textContent = new Date(start + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
@@ -142,6 +152,25 @@ async function j(n) { const r = await fetch(`data/${n}?v=${Date.now()}`); return
       Object.keys(modes).map(m => { const r = d[m].end / d[m].start - 1; return `<td class="num mono">${money(d[m].end)} <span class="${cls(r)}">${pct(r)}</span></td>`; }).join("") +
       `<td class="num mono">${d.gross.trades.length}</td><td class="num mono">${d.gross.trades.filter(t => t.pnl > 0).length}</td></tr>`).join("")
       : `<tr><td colspan="6" style="color:var(--dim)">No trading days yet.</td></tr>`);
+
+  // Long-term
+  if (lp && lp.history && lp.history.length) {
+    const h = lp.history, lastH = h[h.length - 1], c0 = lp.start_cash;
+    const cards = [["Before fees", lastH.value], ["After Wealthsimple fees", lastH.net], ["Just holding SPY", lastH.spy]];
+    document.getElementById("lthero").innerHTML = cards.map(([k, v], i) => `<div class="big ${i === 0 ? "main" : ""}"><div class="k">${k}</div><div class="v mono">${money(v)}</div><div class="d mono"><span class="${cls(v / c0 - 1)}">${pct(v / c0 - 1)} total</span></div></div>`).join("");
+    new Chart(document.getElementById("ltchart"), { type: "line", data: { labels: h.map(x => x.d.slice(5)), datasets: [
+      { label: "Before fees", data: h.map(x => x.value), borderColor: "#c9f24b", borderWidth: 2, pointRadius: h.length < 3 ? 3 : 0 },
+      { label: "After fees", data: h.map(x => x.net), borderColor: "#ff8a5c", borderWidth: 1.5, pointRadius: h.length < 3 ? 3 : 0 },
+      { label: "SPY", data: h.map(x => x.spy), borderColor: "#56616d", borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0 }] },
+      options: { interaction: { mode: "index", intersect: false }, plugins: { legend: { labels: { color: "#8a96a3", boxWidth: 12 } } }, scales: grid } });
+    document.getElementById("ltholds").innerHTML = `<table><tr><th>Holding</th><th class="num">Bought</th><th class="num">Now</th><th class="num">Value</th><th class="num">Return</th></tr>` +
+      lp.holdings.map(x => `<tr><td>${mk(x.ticker)}<div style="font-size:12px;color:var(--dim)">${x.name || ""}</div></td><td class="num mono">${x.entry.toFixed(2)}<div style="font-size:11px;color:var(--faint)">${x.date.slice(5)}</div></td><td class="num mono">${x.now}</td><td class="num mono">${money(x.value)}</td><td class="num mono ${cls(x.ret)}">${pct(x.ret)}</td></tr>`).join("") + `</table>`;
+    document.getElementById("lttrades").innerHTML = `<tr><th>Date</th><th>Action</th><th>Stock</th><th class="num">Price</th><th class="num">Amount</th><th>Why</th></tr>` +
+      lp.trades.slice().reverse().slice(0, 30).map(t => `<tr><td class="mono">${t.date}</td><td><span class="why ${t.action === "buy" ? "target" : "stop"}">${t.action}</span></td><td>${mk(t.ticker)}</td><td class="num mono">${t.price}</td><td class="num mono">${money(t.value)}</td><td style="color:var(--dim);font-size:13px">${t.why}${t.ret != null ? ` (${pct(t.ret)})` : ""}</td></tr>`).join("");
+  } else {
+    document.getElementById("lthero").innerHTML = `<div class="empty" style="grid-column:1/-1">The long-term portfolio makes its first buys at tonight's close.</div>`;
+    document.getElementById("ltchart").parentElement.style.display = "none";
+  }
 
   // Backtest
   if (bt) {

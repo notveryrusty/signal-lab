@@ -80,6 +80,7 @@ def main(fake=False):
     lt_cols = ["date", "ticker", "market", "source", "score", "entry"]
     lt_log = pd.read_csv(LT_CSV)[lt_cols] if os.path.exists(LT_CSV) else pd.DataFrame(columns=lt_cols)
     lt_new = []
+    lt_rank_all = []
 
     # Weights learned from everything graded so far
     weights = {k: 1.0 for k in C.SIGNALS}
@@ -126,6 +127,8 @@ def main(fake=False):
                                "source": "live" if is_live else ("catchup" if lt_had else "backfill"),
                                "score": round(float(sc), 4), "entry": float(LX["close"].at[d, t])})
         live_ctx[market] = (latest, M, hits, LX)
+        lt_rank_all += [{"ticker": t, "market": market, "name": uni.get(t, {}).get("name", ""), "score": float(v)}
+                        for t, v in LS.loc[latest].dropna().items()]
         print(f"{market}: latest {latest_s}, {len(todo)} day(s) scanned")
 
     if new_rows:
@@ -223,6 +226,15 @@ def main(fake=False):
     dump("paper.json", paper)
     dump("history.json", history)
     dump("longterm.json", longterm)
+
+    # Long-term $1,000 fake portfolio
+    from screener import ltport
+    lp = os.path.join(DATA, "lt_portfolio.json")
+    lt_state = json.load(open(lp)) if os.path.exists(lp) else None
+    ranked = sorted(lt_rank_all, key=lambda r: -r["score"])
+    lt_state = ltport.update(lt_state, ranked, closes, latest_date, closes["US"].get(C.BENCH["US"]),
+                             start_date=os.environ.get("LT_START", "2026-12-21"))
+    dump("lt_portfolio.json", lt_state)
     print(f"done: {len(picks)} picks, {summary['graded']} graded flags")
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
