@@ -1,0 +1,6 @@
+# Tickers shown on the My portfolio tab. Share counts and costs stay in your browser only.
+NVDA
+BTCI
+QQQI
+MUR
+FUBO

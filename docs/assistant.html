@@ -57,7 +57,7 @@
     <div><h1>Signal<span>Lab</span></h1><div class="sub">Ask about your picks, your $1,000 tests, or the market in general.</div></div>
     <div class="mode" id="mode" title="Settings"></div>
   </header>
-  <div class="tabsnav"><a href="./">Screener</a><a href="daytrade.html">$1,000 tests</a><a class="on" href="assistant.html">Talk</a></div>
+  <div class="tabsnav"><a href="./">Screener</a><a href="daytrade.html">$1,000 tests</a><a href="my.html">My portfolio</a><a class="on" href="assistant.html">Talk</a></div>
 
   <div id="log">
     <div class="hint" id="hint">Tap the mic and ask something, or try one of these:
@@ -111,13 +111,19 @@ const money = x => x == null ? "unknown" : "$" + Number(x).toLocaleString(undefi
 const pct = x => x == null ? "unknown" : (x > 0 ? "+" : "") + (x * 100).toFixed(1) + "%";
 const nm = t => t.replace(".TO", "").replace("-", ".");
 async function load() {
-  const files = ["latest", "longterm", "stats", "daytrade", "daytrade_backtest", "lt_portfolio", "history"];
+  const files = ["latest", "longterm", "stats", "daytrade", "daytrade_backtest", "lt_portfolio", "history", "my"];
   await Promise.all(files.map(async f => { try { const r = await fetch(`data/${f}.json?v=${Date.now()}`); if (r.ok) D[f] = await r.json(); } catch {} }));
 }
 
 // Compact snapshot for Claude
+function myHoldings() {
+  let H = []; try { H = JSON.parse(localStorage.getItem("sl_holdings") || "[]"); } catch {}
+  return H.filter(h => D.my?.holdings?.[h.t]).map(h => { const d = D.my.holdings[h.t];
+    return { t: h.t, shares: h.shares, avg_cost: h.cost, close: d.close, value: h.shares * d.close, gain: h.shares * (d.close - h.cost), returns: d.returns, vs_spy: d.vs_spy,
+      off_high: d.off_high, above200: d.above200, analyst_target: d.info?.targetMeanPrice, payouts_12m_per_share: d.payouts?.last12m_per_share, news: d.news?.slice(0, 3).map(n => n.title), flagged: d.flagged }; });
+}
 function snapshot() {
-  const out = { as_of: D.latest?.date };
+  const out = { as_of: D.latest?.date, my_real_portfolio_usd: myHoldings() };
   if (D.latest) out.short_term_watchlist = D.latest.picks.map(p => ({ t: p.ticker, name: p.name, close: p.close, why: p.reasons, score: p.score,
     timing: p.timing && { typical_best_day: p.timing.peak_day_median, hit5pct_in20d: p.timing.hit5_in20, median_20d: p.timing.ret20_median },
     analyst_target: p.info?.targetMeanPrice })) , out.baseline_any_stock = D.latest.baseline;
@@ -152,6 +158,12 @@ const GLOSSARY = {
 function builtIn(q) {
   q = q.toLowerCase();
   for (const [k, v] of Object.entries(GLOSSARY)) if (q.includes(k) || (k === "stop" && q.includes("stop loss")) || (k === "p/e" && q.includes("p e ratio"))) return v;
+  const mine = myHoldings();
+  if (/\bmy (portfolio|stocks|holdings|account|money|wealthsimple)|what do i own|how am i doing/.test(q) && mine.length) {
+    const v = mine.reduce((s, h) => s + h.value, 0), g = mine.reduce((s, h) => s + h.gain, 0);
+    return `Your holdings are worth about ${money(v)} US, ${g < 0 ? "down" : "up"} ${money(Math.abs(g))} from what you paid. ` +
+      mine.sort((a, b) => b.value - a.value).map(h => `${h.t} is ${pct(h.close / h.avg_cost - 1)} from your cost and ${pct(h.returns["1d"])} today`).join("; ") + ".";
+  }
   const dt = D.daytrade, last = dt?.days?.[dt.days.length - 1];
   const tickers = new Set([...(D.latest?.picks || []).map(p => p.ticker), ...(D.longterm?.picks || []).map(p => p.ticker), ...(D.lt_portfolio?.holdings || []).map(h => h.ticker)]);
   for (const t of tickers) {

@@ -255,6 +255,15 @@ def main(fake=False):
                 dump("daytrade_backtest.json", bt)
         except Exception as e:
             print(f"day-trade backtest failed: {e}")
+        try:
+            from screener import myport
+            mt = [l.strip().upper() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "my_tickers.txt")) if l.strip() and not l.startswith("#")]
+            flagged = {p["ticker"]: p["labels"] for p in picks}
+            for p in lt_picks:
+                flagged.setdefault(p["ticker"], []).append("Long-term candidate")
+            dump("my.json", myport.build(mt, flagged))
+        except Exception as e:
+            print(f"my portfolio failed: {e}")
         notify.send(latest, site)
 
 
